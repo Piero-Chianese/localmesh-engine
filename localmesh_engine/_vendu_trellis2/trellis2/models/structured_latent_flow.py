@@ -101,6 +101,7 @@ class SLatFlowModel(nn.Module):
         self.initialize_weights()
         self.convert_to(self.dtype)
         if self.dtype == torch.float8_e4m3fn:
+            # DiT residual stream reaches >100k (>65504); keep bfloat16 (SDPA still dispatches to fp16 on sm<80).
             self.dtype = torch.bfloat16
 
     @property

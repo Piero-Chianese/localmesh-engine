@@ -84,12 +84,14 @@ Application = "https://local-mesh.com"
 
 [project.scripts]
 localmesh-engine = "localmesh_engine.__main__:main"
+pichi-studio = "localmesh_engine.gui:main"
 
 [tool.setuptools.packages.find]
 include = ["localmesh_engine*"]
 
 [tool.setuptools.package-data]
 localmesh_engine = [
+  "gui_assets/*",
   "multivue/recette.json",
   "multivue/champ/LICENSE",
   "multivue/champ/PROVENANCE.json",

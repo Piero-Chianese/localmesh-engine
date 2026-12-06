@@ -57,7 +57,14 @@ def encoder(config, images: dict, poids, taille: int = 512) -> dict:
     extracteur = config.trellis("modules.image_feature_extractor").DinoV3FeatureExtractor(
         str(config.MODELS_ROOT / "facebook" / "dinov3-vitl16-pretrain-lvd1689m"),
         image_size=taille)
-    extracteur.model = extracteur.model.to(dtype=torch.bfloat16, device="cuda").eval()
+    # DINOv3-ViT-L overflows float16 activations (>65504) and sm<80 lacks native
+    # bfloat16; run the short extractor pass in float32 (~1.2 GB, freed below).
+    dino_dtype = (
+        torch.float32
+        if config.trellis("modules.utils").fp8_compute_dtype() == torch.float16
+        else torch.bfloat16
+    )
+    extracteur.model = extracteur.model.to(dtype=dino_dtype, device="cuda").eval()
     attendu = (1, 5 + (taille // _TUILE) ** 2, 1024)
     for role in roles:
         tenseur = torch.from_numpy(carre[role].transpose(2, 0, 1).copy())[None].cuda()

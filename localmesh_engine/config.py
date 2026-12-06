@@ -232,6 +232,9 @@ def bootstrap() -> None:
     # flex_gemm is the default sparse conv backend and is one of our prebuilt
     # Blackwell wheels, so we keep it rather than pulling in spconv.
     os.environ.setdefault("SPARSE_CONV_BACKEND", "flex_gemm")
+    if os.environ.get("SPARSE_CONV_BACKEND", "flex_gemm") == "flex_gemm":
+        from . import flex_gemm_tune
+        flex_gemm_tune.install()
 
     # EXR is how the HDRI environment maps are loaded for the preview render.
     os.environ.setdefault("OPENCV_IO_ENABLE_OPENEXR", "1")

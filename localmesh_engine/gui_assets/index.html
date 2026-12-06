@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PiChi Studio · 3D Asset Workbench</title>
+  <link rel="stylesheet" href="/assets/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 36 36" fill="none">
+            <defs>
+              <linearGradient id="pichiGrad" x1="4" y1="4" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#FF6B35" />
+                <stop offset="100%" stop-color="#F7B801" />
+              </linearGradient>
+            </defs>
+            <rect x="2" y="2" width="32" height="32" rx="9" fill="#171C2A" stroke="url(#pichiGrad)" stroke-width="2" />
+            <path d="M18 7.5L27 12.6V23.4L18 28.5L9 23.4V12.6L18 7.5Z" stroke="url(#pichiGrad)" stroke-width="1.8" stroke-linejoin="round" />
+            <path d="M18 18V28.5M18 18L27 12.6M18 18L9 12.6" stroke="#FF9F43" stroke-width="1.4" stroke-linecap="round" opacity="0.85" />
+            <circle cx="18" cy="18" r="2.3" fill="#F7B801" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title">PiChi Studio <span class="brand-tag">3D WORKBENCH</span></div>
+          <div class="brand-sub">LocalMesh Engine · Offline Image-to-3D PBR</div>
+        </div>
+      </div>
+
+      <div class="topbar-meta">
+        <div id="gpuBadge" class="status-pill">
+          <span class="dot"></span>
+          <span id="gpuText">Rilevamento GPU...</span>
+        </div>
+        <button id="btnOpenOutputRoot" class="btn btn-ghost btn-sm" title="Apri la cartella degli output in Esplora Risorse">
+          Apri cartella Output
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <aside class="panel-controls">
+        <section class="card">
+          <div class="card-head">
+            <h2>1. Immagini di ingresso</h2>
+            <button id="btnLoadSamurai" class="btn btn-ghost btn-xs" type="button">Carica esempio Samurai</button>
+          </div>
+
+          <div class="segmented" role="tablist" aria-label="Modalità viste">
+            <button id="modeSingle" class="seg-btn active" type="button" data-mode="single">1 Foto</button>
+            <button id="modeMulti" class="seg-btn" type="button" data-mode="multiview">4 Viste (360°)</button>
+          </div>
+
+          <div id="dropGrid" class="drop-grid single">
+            <label class="drop-slot" data-role="front">
+              <input type="file" accept="image/*" hidden />
+              <img class="slot-preview hidden" alt="Fronte" />
+              <div class="slot-empty">
+                <span class="slot-icon">+</span>
+                <span class="slot-title">Fronte (principale)</span>
+                <span class="slot-hint">Trascina o clicca</span>
+              </div>
+              <button class="slot-clear hidden" type="button" title="Rimuovi">×</button>
+            </label>
+
+            <label class="drop-slot mv-only hidden" data-role="right">
+              <input type="file" accept="image/*" hidden />
+              <img class="slot-preview hidden" alt="Destra" />
+              <div class="slot-empty">
+                <span class="slot-icon">+</span>
+                <span class="slot-title">Lato Destro (90°)</span>
+                <span class="slot-hint">Trascina o clicca</span>
+              </div>
+              <button class="slot-clear hidden" type="button" title="Rimuovi">×</button>
+            </label>
+
+            <label class="drop-slot mv-only hidden" data-role="left">
+              <input type="file" accept="image/*" hidden />
+              <img class="slot-preview hidden" alt="Sinistra" />
+              <div class="slot-empty">
+                <span class="slot-icon">+</span>
+                <span class="slot-title">Lato Sinistro (270°)</span>
+                <span class="slot-hint">Trascina o clicca</span>
+              </div>
+              <button class="slot-clear hidden" type="button" title="Rimuovi">×</button>
+            </label>
+
+            <label class="drop-slot mv-only hidden" data-role="back">
+              <input type="file" accept="image/*" hidden />
+              <img class="slot-preview hidden" alt="Retro" />
+              <div class="slot-empty">
+                <span class="slot-icon">+</span>
+                <span class="slot-title">Retro (180°)</span>
+                <span class="slot-hint">Trascina o clicca</span>
+              </div>
+              <button class="slot-clear hidden" type="button" title="Rimuovi">×</button>
+            </label>
+          </div>
+          <p id="mvHint" class="field-hint hidden">
+            In modalità 4 Viste servono tutte e quattro le foto alla stessa altezza di ripresa.
+          </p>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>2. Qualità e Ricetta</h2>
+          </div>
+          <div id="tierGrid" class="tier-grid"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>3. Progetto e Opzioni</h2>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="projectName">Nome progetto</label>
+              <input id="projectName" type="text" placeholder="es. casco_sci_fi (vuoto = automatico)" />
+            </div>
+          </div>
+
+          <div class="field-row two-col">
+            <div class="field">
+              <label for="seedInput">Seed (-1 = casuale)</label>
+              <div class="input-group">
+                <input id="seedInput" type="number" value="-1" />
+                <button id="btnRandSeed" class="btn btn-ghost btn-xs" type="button" title="Seed casuale">Casuale</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="upAxis">Asse verticale</label>
+              <select id="upAxis">
+                <option value="y" selected>Y-Up (Standard glTF)</option>
+                <option value="z">Z-Up (Blender / Stampa)</option>
+              </select>
+            </div>
+          </div>
+
+          <label class="toggle-row">
+            <input id="projectionCheck" type="checkbox" checked />
+            <span>
+              <strong>Proiezione foto reale sulla texture</strong>
+              <small>Mantiene testo e dettagli delle foto + salva anche versione solo AI (.ai.glb)</small>
+            </span>
+          </label>
+
+          <details class="advanced-box">
+            <summary>Opzioni avanzate</summary>
+            <div class="advanced-inner">
+              <div class="field-row two-col">
+                <div class="field">
+                  <label for="realSizeInput">Altezza reale (mm)</label>
+                  <input id="realSizeInput" type="number" min="0" step="1" placeholder="vuoto = unitario" />
+                </div>
+                <div class="field">
+                  <label for="transparencySelect">Trasparenza glTF</label>
+                  <select id="transparencySelect">
+                    <option value="auto" selected>Automatica</option>
+                    <option value="opaque">Opaca</option>
+                    <option value="mask">Cutout (Mask)</option>
+                    <option value="blend">Traslucida (Blend)</option>
+                  </select>
+                </div>
+              </div>
+              <label class="toggle-row compact">
+                <input id="normalBakeCheck" type="checkbox" checked />
+                <span>Bake Normal Map dai dettagli pre-decimazione</span>
+              </label>
+              <div class="field">
+                <label for="outputRootInput">Cartella base output</label>
+                <input id="outputRootInput" type="text" placeholder="F:\LocalMesh\output" />
+              </div>
+            </div>
+          </details>
+        </section>
+
+        <div class="action-bar">
+          <button id="btnGenerate" class="btn btn-primary btn-lg" type="button">
+            Genera Modello 3D
+          </button>
+          <button id="btnCancel" class="btn btn-danger btn-lg hidden" type="button">
+            Annulla
+          </button>
+        </div>
+      </aside>
+
+      <section class="panel-stage">
+        <div class="card status-card">
+          <div class="status-top">
+            <div>
+              <span id="statusBadge" class="badge badge-idle">PRONTO</span>
+              <span id="stageLabel" class="stage-label">Seleziona un modello dalla libreria o carica nuove immagini</span>
+            </div>
+            <div class="status-numbers">
+              <span id="elapsedLabel">0s</span>
+              <span id="pctLabel">0%</span>
+            </div>
+          </div>
+          <div class="progress-track">
+            <div id="progressFill" class="progress-fill" style="width: 0%"></div>
+          </div>
+          <div id="errorBox" class="alert-box error hidden"></div>
+          <div id="notesBox" class="alert-box info hidden"></div>
+        </div>
+
+        <div class="card viewer-card">
+          <div class="viewer-toolbar">
+            <div class="toolbar-group">
+              <button id="btnVerFinal" class="tb-btn active hidden" type="button">Finale</button>
+              <button id="btnVerAi" class="tb-btn hidden" type="button">Solo AI</button>
+              <span id="viewerTitle" class="viewer-title">Viewport 3D PiChi Studio</span>
+            </div>
+            <div class="toolbar-group">
+              <button class="tb-btn active" type="button" data-render="textured">Texturizzato</button>
+              <button class="tb-btn" type="button" data-render="clay">Argilla</button>
+              <button class="tb-btn" type="button" data-render="wire">Wireframe</button>
+              <span class="sep"></span>
+              <button class="tb-btn" type="button" data-cam="front">Fronte</button>
+              <button class="tb-btn" type="button" data-cam="right">Destra</button>
+              <button class="tb-btn" type="button" data-cam="back">Retro</button>
+              <button class="tb-btn" type="button" data-cam="left">Sinistra</button>
+              <button id="btnAutoRotate" class="tb-btn" type="button">Auto-gira</button>
+              <button id="btnResetCam" class="tb-btn" type="button">Reset</button>
+            </div>
+          </div>
+
+          <div class="canvas-wrap">
+            <canvas id="glCanvas"></canvas>
+            <div id="viewerPlaceholder" class="viewer-empty">
+              <div class="viewer-empty-badge">PiChi Studio WebGL2</div>
+              <p>Nessun modello caricato nel viewport.<br />Clicca un modello qui sotto nella Libreria o avvia una nuova generazione.</p>
+            </div>
+            <div id="viewerLoading" class="viewer-loading hidden">Caricamento mesh 3D...</div>
+          </div>
+
+          <div class="viewer-footer">
+            <div id="meshStats" class="mesh-stats">
+              <span>Trascina: ruota · Rotella: zoom · Tasto destro: sposta</span>
+            </div>
+            <div class="footer-actions">
+              <button id="btnOpenResultFolder" class="btn btn-ghost btn-xs hidden" type="button">Apri cartella</button>
+              <a id="btnDownloadGlb" class="btn btn-primary btn-xs hidden" download>Scarica .glb</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="card library-card">
+          <div class="card-head">
+            <h2>Libreria PiChi Studio <span id="libraryPath" class="muted-path"></span></h2>
+            <button id="btnRefreshLib" class="btn btn-ghost btn-xs" type="button">Aggiorna</button>
+          </div>
+          <div id="libraryList" class="library-grid"></div>
+        </div>
+
+        <details class="card log-card">
+          <summary>Log esecuzione motore</summary>
+          <pre id="logConsole" class="log-console"></pre>
+        </details>
+      </section>
+    </main>
+  </div>
+
+  <script src="/assets/glb_viewer.js"></script>
+  <script src="/assets/app.js"></script>
+</body>
+</html>

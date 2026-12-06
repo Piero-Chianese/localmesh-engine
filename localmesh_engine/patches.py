@@ -20,7 +20,51 @@ def apply() -> None:
     _applied = True
     _patch_dinov3_layer_lookup()
     _patch_rembg_dtype()
+    _patch_turing_sdpa()
     _sortir_nvdiffrast()
+
+
+def _patch_turing_sdpa() -> None:
+    """Keep dense TRELLIS.2 SDPA on the Cutlass fp16 kernel on pre-Ampere GPUs.
+
+    On Turing (sm_75), PyTorch's memory-efficient SDPA rejects bfloat16 and
+    silently falls back to the O(T^2) math path, spilling gigabytes into WDDM
+    shared memory. Casting bfloat16 Q/K/V to float16 around dense SDPA mirrors
+    what `sdpa_backend` already does for sparse attention.
+    """
+    import torch
+
+    from . import config
+    from .sdpa_backend import needs_fp16_sdpa
+
+    full_attn = config.trellis("modules.attention.full_attn")
+    if getattr(full_attn, "_lumengen_turing_sdpa", False):
+        return
+
+    original = full_attn.scaled_dot_product_attention
+
+    def scaled_dot_product_attention(*args, **kwargs):
+        tensors = [a for a in args if isinstance(a, torch.Tensor)]
+        tensors.extend(v for v in kwargs.values() if isinstance(v, torch.Tensor))
+        if tensors and needs_fp16_sdpa(tensors[0]) and all(t.dtype == torch.bfloat16 for t in tensors):
+            cast_args = tuple(
+                a.half() if isinstance(a, torch.Tensor) and a.dtype == torch.bfloat16 else a
+                for a in args
+            )
+            cast_kwargs = {
+                k: (v.half() if isinstance(v, torch.Tensor) and v.dtype == torch.bfloat16 else v)
+                for k, v in kwargs.items()
+            }
+            return original(*cast_args, **cast_kwargs).to(torch.bfloat16)
+        return original(*args, **kwargs)
+
+    full_attn.scaled_dot_product_attention = scaled_dot_product_attention
+    full_attn._lumengen_turing_sdpa = True
+    for mod_name in ("modules.attention", "modules.attention.modules"):
+        mod = config.trellis(mod_name)
+        if hasattr(mod, "scaled_dot_product_attention"):
+            mod.scaled_dot_product_attention = scaled_dot_product_attention
+    log.info("patched dense SDPA for pre-Ampere bfloat16->float16 dispatch")
 
 
 def _sortir_nvdiffrast() -> None:

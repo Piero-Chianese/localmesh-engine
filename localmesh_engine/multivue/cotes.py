@@ -361,7 +361,8 @@ def mesurer(config, vues: dict) -> dict:
                                % (tuple(images.shape),))
         modele = _charger(config)
         images = images.cuda()
-        with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
+        dtype = config.trellis("modules.utils").fp8_compute_dtype()
+        with torch.inference_mode(), torch.autocast("cuda", dtype=dtype):
             sortie = _paire(modele, images)
         torch.cuda.synchronize()
         mesures = {tete: _angles(r, ROLES) for tete, r in sortie.items()}

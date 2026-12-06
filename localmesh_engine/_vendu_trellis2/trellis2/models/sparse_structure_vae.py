@@ -4,7 +4,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from ..modules.norm import GroupNorm32, ChannelLayerNorm32
 from ..modules.spatial import pixel_shuffle_3d
-from ..modules.utils import zero_module, convert_module_to_f16, convert_module_to_f32, convert_module_to
+from ..modules.utils import zero_module, convert_module_to_f16, convert_module_to_f32, convert_module_to, fp8_compute_dtype
 
 
 def norm_layer(norm_type: str, *args, **kwargs) -> nn.Module:
@@ -119,7 +119,7 @@ class SparseStructureEncoder(nn.Module):
         self.norm_type = norm_type
         self.use_fp16 = use_fp16
         self.use_fp8 = use_fp8
-        self.dtype = torch.bfloat16 if use_fp8 else (torch.float16 if use_fp16 else torch.float32)
+        self.dtype = fp8_compute_dtype() if use_fp8 else (torch.float16 if use_fp16 else torch.float32)
 
         self.input_layer = nn.Conv3d(in_channels, channels[0], 3, padding=1)
 
@@ -170,7 +170,7 @@ class SparseStructureEncoder(nn.Module):
     def convert_to_fp8(self) -> None:
         self.use_fp16 = False
         self.use_fp8 = True
-        self.dtype = torch.bfloat16
+        self.dtype = fp8_compute_dtype()
         from .utils import convert_module_to_fp8
         self.blocks.apply(convert_module_to_fp8)
         self.middle_block.apply(convert_module_to_fp8)
@@ -230,7 +230,7 @@ class SparseStructureDecoder(nn.Module):
         self.norm_type = norm_type
         self.use_fp16 = use_fp16
         self.use_fp8 = use_fp8
-        self.dtype = torch.bfloat16 if use_fp8 else (torch.float16 if use_fp16 else torch.float32)
+        self.dtype = fp8_compute_dtype() if use_fp8 else (torch.float16 if use_fp16 else torch.float32)
 
         self.input_layer = nn.Conv3d(latent_channels, channels[0], 3, padding=1)
 
@@ -281,7 +281,7 @@ class SparseStructureDecoder(nn.Module):
     def convert_to_fp8(self) -> None:
         self.use_fp16 = False
         self.use_fp8 = True
-        self.dtype = torch.bfloat16
+        self.dtype = fp8_compute_dtype()
         from .utils import convert_module_to_fp8
         self.blocks.apply(convert_module_to_fp8)
         self.middle_block.apply(convert_module_to_fp8)

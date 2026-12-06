@@ -64,6 +64,37 @@ class BlockDiagonalMask:
                 f"q_tokens={sum(self.q_seqlen)}, kv_tokens={sum(self.kv_seqlen)})")
 
 
+_bf16_sdpa_ok: dict[int, bool] = {}
+
+
+def needs_fp16_sdpa(tensor: torch.Tensor) -> bool:
+    """Turing (sm_75) and older lack Cutlass/Flash bfloat16 SDPA kernels, so
+    PyTorch silently falls back to the O(T^2) math path on bfloat16 tensors.
+    """
+    if not tensor.is_cuda or tensor.dtype != torch.bfloat16:
+        return False
+    idx = tensor.device.index or 0
+    ok = _bf16_sdpa_ok.get(idx)
+    if ok is None:
+        ok = torch.cuda.get_device_capability(idx)[0] >= 8
+        _bf16_sdpa_ok[idx] = ok
+    return not ok
+
+
+def _sdpa(
+    q: torch.Tensor,
+    k: torch.Tensor,
+    v: torch.Tensor,
+    dropout_p: float = 0.0,
+    scale: Optional[float] = None,
+) -> torch.Tensor:
+    if needs_fp16_sdpa(q) and k.dtype == torch.bfloat16 and v.dtype == torch.bfloat16:
+        return F.scaled_dot_product_attention(
+            q.half(), k.half(), v.half(), dropout_p=dropout_p, scale=scale
+        ).to(torch.bfloat16)
+    return F.scaled_dot_product_attention(q, k, v, dropout_p=dropout_p, scale=scale)
+
+
 def _offsets(seqlen: Sequence[int], device) -> torch.Tensor:
     out = torch.zeros(len(seqlen) + 1, dtype=torch.long, device=device)
     out[1:] = torch.tensor(seqlen, dtype=torch.long, device=device).cumsum(0)
@@ -88,7 +119,7 @@ def memory_efficient_attention(
         q = query.transpose(1, 2)  # [B, H, T, C]
         k = key.transpose(1, 2)
         v = value.transpose(1, 2)
-        out = F.scaled_dot_product_attention(q, k, v, dropout_p=p, scale=scale)
+        out = _sdpa(q, k, v, dropout_p=p, scale=scale)
         return out.transpose(1, 2)
 
     if query.shape[0] != 1:
@@ -105,7 +136,7 @@ def memory_efficient_attention(
 
     # Fast path: one sequence, nothing to mask.
     if len(q_seq) == 1:
-        out = F.scaled_dot_product_attention(
+        out = _sdpa(
             q_all.transpose(0, 1).unsqueeze(0),
             k_all.transpose(0, 1).unsqueeze(0),
             v_all.transpose(0, 1).unsqueeze(0),
@@ -139,7 +170,7 @@ def memory_efficient_attention(
         kg = k_all[kv_idx].permute(0, 2, 1, 3)
         vg = v_all[kv_idx].permute(0, 2, 1, 3)
 
-        og = F.scaled_dot_product_attention(qg, kg, vg, dropout_p=p, scale=scale)
+        og = _sdpa(qg, kg, vg, dropout_p=p, scale=scale)
         out[q_idx] = og.permute(0, 2, 1, 3).to(out.dtype)
 
     return out.unsqueeze(0)

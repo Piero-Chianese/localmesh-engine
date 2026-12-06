@@ -72,6 +72,31 @@ def modulate(x, shift, scale):
     return x * (1 + scale.unsqueeze(1)) + shift.unsqueeze(1)
 
 
+_FP8_DTYPE_CACHE = {}
+
+
+def fp8_compute_dtype(device=None) -> torch.dtype:
+    """
+    Compute dtype for dequantized FP8 VAE/FlexGEMM activations on pre-Ampere GPUs.
+    Flow DiT transformers keep bfloat16 because residual streams exceed fp16 range (>65504),
+    whereas FlexGEMM sparse conv VAEs stay bounded and require fp16 Tensor Cores on sm < 80.
+    """
+    if not torch.cuda.is_available():
+        return torch.bfloat16
+    if isinstance(device, torch.device) and device.type == "cuda" and device.index is not None:
+        idx = device.index
+    elif isinstance(device, int):
+        idx = device
+    else:
+        idx = torch.cuda.current_device()
+    dtype = _FP8_DTYPE_CACHE.get(idx)
+    if dtype is None:
+        major, _ = torch.cuda.get_device_capability(idx)
+        dtype = torch.float16 if major < 8 else torch.bfloat16
+        _FP8_DTYPE_CACHE[idx] = dtype
+    return dtype
+
+
 def manual_cast(tensor, dtype):
     """
     Cast if autocast is not enabled.
@@ -103,6 +128,15 @@ def unpatch_fp8_forward(module):
         module.forward = module._original_forward_fp8
         delattr(module, "_original_forward_fp8")
 
+def _infer_activation_dtype(args, kwargs, default_dtype: torch.dtype) -> torch.dtype:
+    first = args[0] if args else next(iter(kwargs.values()), None)
+    if first is not None:
+        dt = getattr(getattr(first, "feats", first), "dtype", None)
+        if dt in (torch.float16, torch.bfloat16, torch.float32):
+            return dt
+    return default_dtype
+
+
 def patch_fp8_forward(module):
     if hasattr(module, "_original_forward_fp8"):
         return
@@ -111,11 +145,12 @@ def patch_fp8_forward(module):
     def fp8_forward(*args, **kwargs):
         with torch.no_grad():
             orig_weight_data = module.weight.data
-            module.weight.data = orig_weight_data.to(torch.bfloat16)
+            compute_dtype = _infer_activation_dtype(args, kwargs, torch.bfloat16)
+            module.weight.data = orig_weight_data.to(compute_dtype)
             has_bias = getattr(module, "bias", None) is not None
             if has_bias:
                 orig_bias_data = module.bias.data
-                module.bias.data = orig_bias_data.to(torch.bfloat16)
+                module.bias.data = orig_bias_data.to(compute_dtype)
                 
         try:
             return module._original_forward_fp8(*args, **kwargs)

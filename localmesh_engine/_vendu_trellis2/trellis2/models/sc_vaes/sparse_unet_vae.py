@@ -3,7 +3,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import torch.utils.checkpoint
-from ...modules.utils import convert_module_to_f16, convert_module_to_f32, zero_module
+from ...modules.utils import convert_module_to_f16, convert_module_to_f32, zero_module, fp8_compute_dtype
 from ...modules import sparse as sp
 from ...modules.norm import LayerNorm32
 
@@ -430,7 +430,7 @@ class SparseUnetVaeEncoder(nn.Module):
         self.num_blocks = num_blocks
         self.use_fp16 = use_fp16
         self.use_fp8 = use_fp8
-        self.dtype = torch.bfloat16 if use_fp8 else (torch.float16 if use_fp16 else torch.float32)
+        self.dtype = fp8_compute_dtype() if use_fp8 else (torch.float16 if use_fp16 else torch.float32)
 
         self.input_layer = sp.SparseLinear(in_channels, model_channels[0])
         self.to_latent = sp.SparseLinear(model_channels[-1], 2 * latent_channels)
@@ -493,7 +493,7 @@ class SparseUnetVaeEncoder(nn.Module):
     def convert_to_fp8(self) -> None:
         self.use_fp16 = False
         self.use_fp8 = True
-        self.dtype = torch.bfloat16
+        self.dtype = fp8_compute_dtype()
         from ...modules.utils import convert_module_to_fp8
         self.blocks.apply(convert_module_to_fp8)
 
@@ -573,7 +573,7 @@ class SparseUnetVaeDecoder(nn.Module):
         self.use_fp16 = use_fp16
         self.use_fp8 = use_fp8
         self.pred_subdiv = pred_subdiv
-        self.dtype = torch.bfloat16 if use_fp8 else (torch.float16 if use_fp16 else torch.float32)
+        self.dtype = fp8_compute_dtype() if use_fp8 else (torch.float16 if use_fp16 else torch.float32)
         self.low_vram = False
         
         self.output_layer = sp.SparseLinear(model_channels[-1], out_channels)
@@ -637,7 +637,7 @@ class SparseUnetVaeDecoder(nn.Module):
     def convert_to_fp8(self) -> None:
         self.use_fp16 = False
         self.use_fp8 = True
-        self.dtype = torch.bfloat16
+        self.dtype = fp8_compute_dtype()
         from ...modules.utils import convert_module_to_fp8
         self.blocks.apply(convert_module_to_fp8)
 
